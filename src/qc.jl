@@ -79,6 +79,14 @@ function _get_ronin_resources(config_path::String)
     return cached
 end
 
+function _workflow_get(workflow, key::String, default)
+    try
+        return workflow[key]
+    catch
+        return default
+    end
+end
+
 @workflow_step RoninQCStep
 function workflow_step(workflow::SparrowWorkflow, ::Type{RoninQCStep}, input_dir::String, output_dir::String; start_time::DateTime, stop_time::DateTime, step_name::String, kwargs...)
 
@@ -94,6 +102,26 @@ function workflow_step(workflow::SparrowWorkflow, ::Type{RoninQCStep}, input_dir
         output_files = [replace(f, input_dir => output_dir) for f in input_files]
         for (src, dst) in zip(input_files, output_files)
             cp(src, dst; follow_symlinks=true)
+        end
+        aircraft = uppercase(String(_workflow_get(workflow, "aircraft", "")))
+        apply_p3_dbz_offset = _workflow_get(workflow, "apply_p3_dbz_offset", false)
+        if aircraft == "P3" && apply_p3_dbz_offset
+            inner_km = _workflow_get(workflow, "p3_dbz_offset_inner_km", 5.6)
+            offsets = _workflow_get(
+                workflow,
+                "p3_dbz_offset_by_aircraft",
+                Dict("N42" => 9.0, "N43" => 5.0),
+            )
+            msg_info("Applying P-3 DBZ offset before Ronin QC...")
+            Ronin.apply_p3_dbz_offset!(
+                output_files;
+                inner_km = inner_km,
+                offsets = offsets,
+            )
+        elseif aircraft == "P3"
+            msg_info("P-3 DBZ offset disabled by user.")
+        else
+            msg_info("Aircraft is $(aircraft); skipping P-3 DBZ offset.")
         end
         cached = _get_ronin_resources(workflow["ronin_config"])
         composite_QC(cached.config, output_files, cached.models, cached.metadata)
