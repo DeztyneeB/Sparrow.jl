@@ -48,6 +48,9 @@ workflow = P3RoninWorkflow(
 
     ronin_config = "ronin_test_config.jld2",
 
+    # Aircraft type; the P-3 DBZ offset is only applied when this is "P3".
+    aircraft = "P3",
+
     # Apply the aircraft-specific P-3 reflectivity correction before Ronin QC.
     apply_p3_dbz_offset = true
 )

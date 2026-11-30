@@ -106,11 +106,11 @@ function workflow_step(workflow::SparrowWorkflow, ::Type{RoninQCStep}, input_dir
         aircraft = uppercase(String(_workflow_get(workflow, "aircraft", "")))
         apply_p3_dbz_offset = _workflow_get(workflow, "apply_p3_dbz_offset", false)
         if aircraft == "P3" && apply_p3_dbz_offset
-            inner_km = _workflow_get(workflow, "p3_dbz_offset_inner_km", 5.6)
+            inner_km = _workflow_get(workflow, "p3_dbz_offset_inner_km", Ronin.P3_DBZ_INNER_KM)
             offsets = _workflow_get(
                 workflow,
                 "p3_dbz_offset_by_aircraft",
-                Dict("N42" => 9.0, "N43" => 5.0),
+                Ronin.DEFAULT_P3_DBZ_OFFSETS,
             )
             msg_info("Applying P-3 DBZ offset before Ronin QC...")
             Ronin.apply_p3_dbz_offset!(
