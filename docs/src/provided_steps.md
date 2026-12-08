@@ -132,6 +132,12 @@ workflow = MyWorkflow(
 **Parameters Required:**
 - `ronin_config`: Path to Ronin configuration file (JLD2 format)
 
+**Optional Parameters (NOAA P-3 tail radar):**
+- `apply_p3_dbz_offset`: Set to `true` to apply the P-3 near-range reflectivity offset before QC (default `false`). Use it with Ronin models trained on corrected data.
+- `aircraft`: `"P3"` to identify N42 or N43 from each file name, or `"N42"` / `"N43"` to set it for every file. Required when the offset is on; other aircraft are skipped with a warning.
+- `p3_dbz_offset_inner_km`: Range within which the offset applies (default 5.6)
+- `p3_dbz_offset_by_aircraft`: Offset in dB for each aircraft (default `Dict("N42" => 9.0, "N43" => 5.0)`)
+
 **External Dependencies:**
 - Ronin.jl package and trained models
 
@@ -152,6 +158,7 @@ workflow = MyWorkflow(
 **Behavior:**
 - Loads Ronin configuration and trained models
 - Copies input file to output directory
+- Applies the P-3 reflectivity offset to the copy, if enabled. The corrected `DBZ` is kept in the output, so later steps use it
 - Applies composite QC to the file in-place
 - Modifies radar moments based on ML predictions
 

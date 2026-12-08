@@ -48,7 +48,7 @@ workflow = P3RoninWorkflow(
 
     ronin_config = "ronin_test_config.jld2",
 
-    # Aircraft type; the P-3 DBZ offset is only applied when this is "P3".
+    # "P3" identifies N42 or N43 from each file name; use "N42" or "N43" to set it for every file.
     aircraft = "P3",
 
     # Apply the aircraft-specific P-3 reflectivity correction before Ronin QC.

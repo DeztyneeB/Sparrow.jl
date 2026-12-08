@@ -79,12 +79,47 @@ function _get_ronin_resources(config_path::String)
     return cached
 end
 
-function _workflow_get(workflow, key::String, default)
-    try
-        return workflow[key]
-    catch
-        return default
+"""
+    apply_p3_offset_if_needed!(workflow::SparrowWorkflow, files) → Nothing
+
+Apply the NOAA P-3 near-range reflectivity offset to `files` in place when the
+workflow asks for it, so Ronin sees the same corrected `DBZ` its P-3 models were
+trained on. Does nothing unless `apply_p3_dbz_offset = true`.
+
+# Workflow Parameters
+- `apply_p3_dbz_offset`: Turn the correction on (default `false`)
+- `aircraft`: `"P3"` to identify N42 or N43 from each file's name, or a tail number
+  (`"N42"`, `"N43"`) to use for every file. Required when the correction is on. Any
+  other aircraft (e.g. `"GIV"`) is skipped with a warning.
+- `p3_dbz_offset_inner_km`: Apply the offset within this range (default from Ronin)
+- `p3_dbz_offset_by_aircraft`: Offset in dB for each tail number (default from Ronin)
+"""
+function apply_p3_offset_if_needed!(workflow::SparrowWorkflow, files)
+    get_param(workflow, "apply_p3_dbz_offset", false) || return nothing
+
+    aircraft = uppercase(string(get_param(workflow, "aircraft", "")))
+    if isempty(aircraft)
+        msg_error("`apply_p3_dbz_offset = true` requires the `aircraft` workflow parameter: " *
+                  "\"P3\" to identify N42 or N43 from each file name, or \"N42\" / \"N43\".")
+    elseif aircraft in ("P3", "P-3")
+        # Only the file name: Ronin searches the whole string it is given, and a
+        # directory name could match the wrong aircraft. Identify every file before
+        # changing any of them.
+        tail_numbers = [Ronin.infer_p3_aircraft(basename(file)) for file in files]
+    elseif aircraft in ("N42", "NOAA42", "N43", "NOAA43")
+        tail_numbers = fill(aircraft, length(files))
+    else
+        msg_warning("Aircraft $aircraft is not a P-3; skipping the P-3 DBZ offset")
+        return nothing
     end
+
+    msg_info("Applying P-3 DBZ offset before Ronin QC...")
+    inner_km = get_param(workflow, "p3_dbz_offset_inner_km", Ronin.P3_DBZ_INNER_KM)
+    offsets = get_param(workflow, "p3_dbz_offset_by_aircraft", Ronin.DEFAULT_P3_DBZ_OFFSETS)
+    for (file, tail_number) in zip(files, tail_numbers)
+        Ronin.apply_p3_dbz_offset!(file; aircraft=tail_number, inner_km=inner_km, offsets=offsets)
+    end
+    return nothing
 end
 
 @workflow_step RoninQCStep
@@ -103,26 +138,7 @@ function workflow_step(workflow::SparrowWorkflow, ::Type{RoninQCStep}, input_dir
         for (src, dst) in zip(input_files, output_files)
             cp(src, dst; follow_symlinks=true)
         end
-        aircraft = uppercase(String(_workflow_get(workflow, "aircraft", "")))
-        apply_p3_dbz_offset = _workflow_get(workflow, "apply_p3_dbz_offset", false)
-        if aircraft == "P3" && apply_p3_dbz_offset
-            inner_km = _workflow_get(workflow, "p3_dbz_offset_inner_km", Ronin.P3_DBZ_INNER_KM)
-            offsets = _workflow_get(
-                workflow,
-                "p3_dbz_offset_by_aircraft",
-                Ronin.DEFAULT_P3_DBZ_OFFSETS,
-            )
-            msg_info("Applying P-3 DBZ offset before Ronin QC...")
-            Ronin.apply_p3_dbz_offset!(
-                output_files;
-                inner_km = inner_km,
-                offsets = offsets,
-            )
-        elseif aircraft == "P3"
-            msg_info("P-3 DBZ offset disabled by user.")
-        else
-            msg_info("Aircraft is $(aircraft); skipping P-3 DBZ offset.")
-        end
+        apply_p3_offset_if_needed!(workflow, output_files)
         cached = _get_ronin_resources(workflow["ronin_config"])
         composite_QC(cached.config, output_files, cached.models, cached.metadata)
     end

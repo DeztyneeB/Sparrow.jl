@@ -130,6 +130,10 @@ end
     include("test_file_pattern.jl")
 end
 
+@testset "Ronin P-3 Offset" begin
+    include("test_ronin_offset.jl")
+end
+
 # Integration tests (require test data)
 if RUN_INTEGRATION_TESTS
     @testset "Integration Tests" begin
